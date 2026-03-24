@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/api_service.dart';
@@ -21,9 +22,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
   // Data loaded from API
   List<Map<String, dynamic>> _serviceCodes = [];
   List<Map<String, dynamic>> _categoryRequests = [];
+  List<Map<String, dynamic>> _invoices = [];
   List<String> _categories = [];
   bool _isLoadingServiceCodes = false;
   bool _isLoadingCategoryRequests = false;
+  bool _isLoadingInvoices = false;
 
   // Gender list for filtering
   final List<String> _genders = ['All', 'Male', 'Female', 'Unknown'];
@@ -31,11 +34,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
   @override
   void initState() {
     super.initState();
-    // Set admin role for API calls
-    _apiService.setUserRole('Admin');
+    // Set admin role for API calls (must match backend role name "Administrator")
+    _apiService.setUserRole('Administrator');
     // Load initial data
     _loadServiceCodes();
     _loadCategoryRequests();
+    _loadInvoices();
   }
 
   Future<void> _loadServiceCodes() async {
@@ -79,6 +83,83 @@ class _AdminDashboardState extends State<AdminDashboard> {
     } finally {
       setState(() => _isLoadingCategoryRequests = false);
     }
+  }
+
+  Future<void> _loadInvoices() async {
+    setState(() => _isLoadingInvoices = true);
+    try {
+      final invoices = await _apiService.getInvoices();
+      setState(() {
+        _invoices = List<Map<String, dynamic>>.from(invoices);
+      });
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error loading invoices: $e')),
+        );
+      }
+    } finally {
+      setState(() => _isLoadingInvoices = false);
+    }
+  }
+
+  List<Map<String, dynamic>> _getFilteredInvoices() {
+    return _invoices.where((invoice) {
+      // Search filter - search by service code
+      final searchQuery = _searchController.text.toLowerCase();
+      if (searchQuery.isNotEmpty) {
+        bool found = false;
+        final lineItems = invoice['line_items'] as List<dynamic>?;
+        if (lineItems != null) {
+          for (final item in lineItems) {
+            final suggestedCode = (item as Map<String, dynamic>)['suggested_code'] as String? ?? '';
+            if (suggestedCode.toLowerCase().contains(searchQuery)) {
+              found = true;
+              break;
+            }
+          }
+        }
+        if (!found) return false;
+      }
+
+      // Category filter
+      if (_selectedCategory != 'All') {
+        bool found = false;
+        final lineItems = invoice['line_items'] as List<dynamic>?;
+        if (lineItems != null) {
+          for (final item in lineItems) {
+            final itemMap = item as Map<String, dynamic>;
+            
+            // First check detected_category
+            final detectedCategory = itemMap['detected_category'] as String? ?? '';
+            if (detectedCategory.isNotEmpty && detectedCategory.toLowerCase() == _selectedCategory.toLowerCase()) {
+              found = true;
+              break;
+            }
+            
+            // Then check retrieved_codes
+            final retrievedCodes = itemMap['retrieved_codes'] as List<dynamic>?;
+            if (retrievedCodes != null && retrievedCodes.isNotEmpty) {
+              final firstCode = retrievedCodes.first as Map<String, dynamic>;
+              final category = firstCode['category'] as String? ?? '';
+              if (category.toLowerCase() == _selectedCategory.toLowerCase()) {
+                found = true;
+                break;
+              }
+            }
+          }
+        }
+        if (!found) return false;
+      }
+
+      // Gender filter
+      if (_selectedGender != 'All') {
+        final invoiceGender = invoice['gender'] as String? ?? 'Unknown';
+        if (invoiceGender != _selectedGender) return false;
+      }
+
+      return true;
+    }).toList();
   }
 
   Future<void> _approveCategoryRequest(String requestId) async {
@@ -599,10 +680,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             ),
                             const SizedBox(width: 16),
                             _buildStatCard(
-                              'Mappings Learned',
-                              '125',
-                              Icons.school,
-                              AppTheme.deepNavy,
+                              'Invoices Processed',
+                              '${_invoices.length}',
+                              Icons.receipt_long,
+                              AppTheme.softBlue,
                             ),
                           ],
                         ),
@@ -732,7 +813,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             ),
                           ),
                         const SizedBox(height: 24),
-                        // Service Codes Section
+                        // Invoice Details Section
                         Container(
                           decoration: BoxDecoration(
                             color: AppTheme.pureWhite,
@@ -754,14 +835,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: const Icon(
-                                        Icons.list_alt,
+                                        Icons.receipt_long,
                                         color: AppTheme.deepNavy,
                                         size: 20,
                                       ),
                                     ),
                                     const SizedBox(width: 12),
                                     const Text(
-                                      'Master Service List',
+                                      'Invoice Details',
                                       style: TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w600,
@@ -769,77 +850,17 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                       ),
                                     ),
                                     const Spacer(),
-                                    // Search
-                                    SizedBox(
-                                      width: 250,
-                                      height: 40,
-                                      child: TextField(
-                                        controller: _searchController,
-                                        decoration: InputDecoration(
-                                          hintText: 'Search codes...',
-                                          prefixIcon: const Icon(Icons.search, size: 20),
-                                          contentPadding: const EdgeInsets.symmetric(vertical: 0),
-                                          border: OutlineInputBorder(
-                                            borderRadius: BorderRadius.circular(20),
-                                            borderSide: BorderSide(color: AppTheme.mediumGray.withOpacity(0.3)),
-                                          ),
-                                        ),
-                                        onChanged: (_) => setState(() {}),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    // Category Filter
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                       decoration: BoxDecoration(
-                                        border: Border.all(color: AppTheme.mediumGray.withOpacity(0.3)),
-                                        borderRadius: BorderRadius.circular(8),
+                                        color: AppTheme.softBlue.withOpacity(0.1),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
-                                      child: DropdownButtonHideUnderline(
-                                        child: DropdownButton<String>(
-                                          value: _selectedCategory,
-                                          items: _categories.map((cat) {
-                                            return DropdownMenuItem(
-                                              value: cat,
-                                              child: Text(cat),
-                                            );
-                                          }).toList(),
-                                          onChanged: (value) {
-                                            setState(() => _selectedCategory = value!);
-                                          },
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 16),
-                                    // Gender Filter
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                                      decoration: BoxDecoration(
-                                        border: Border.all(color: AppTheme.mediumGray.withOpacity(0.3)),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: DropdownButtonHideUnderline(
-                                        child: DropdownButton<String>(
-                                          value: _selectedGender,
-                                          items: _genders.map((gender) {
-                                            return DropdownMenuItem(
-                                              value: gender,
-                                              child: Row(
-                                                children: [
-                                                  Icon(
-                                                    gender == 'Male' ? Icons.male : (gender == 'Female' ? Icons.female : Icons.person),
-                                                    size: 18,
-                                                    color: gender == 'Male' ? Colors.blue : (gender == 'Female' ? Colors.pink : AppTheme.mediumGray),
-                                                  ),
-                                                  const SizedBox(width: 6),
-                                                  Text(gender),
-                                                ],
-                                              ),
-                                            );
-                                          }).toList(),
-                                          onChanged: (value) {
-                                            setState(() => _selectedGender = value!);
-                                          },
+                                      child: Text(
+                                        '${_getFilteredInvoices().length} invoices',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          color: AppTheme.deepNavy,
                                         ),
                                       ),
                                     ),
@@ -847,12 +868,128 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                 ),
                               ),
                               const Divider(height: 1),
+                              // Search and Filter Row
+                              Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.lightGray.withOpacity(0.3),
+                                  border: Border(
+                                    bottom: BorderSide(color: AppTheme.mediumGray.withOpacity(0.1)),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    // Search Box
+                                    Expanded(
+                                      flex: 3,
+                                      child: Container(
+                                        height: 40,
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.pureWhite,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: AppTheme.mediumGray.withOpacity(0.3)),
+                                        ),
+                                        child: TextField(
+                                          controller: _searchController,
+                                          onChanged: (value) {
+                                            setState(() {}); // Trigger rebuild with filter
+                                          },
+                                          decoration: const InputDecoration(
+                                            hintText: 'Search by service code...',
+                                            hintStyle: TextStyle(fontSize: 14, color: AppTheme.mediumGray),
+                                            prefixIcon: Icon(Icons.search, size: 20, color: AppTheme.mediumGray),
+                                            border: InputBorder.none,
+                                            contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    // Category Filter
+                                    Expanded(
+                                      flex: 2,
+                                      child: Container(
+                                        height: 40,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.pureWhite,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: AppTheme.mediumGray.withOpacity(0.3)),
+                                        ),
+                                        child: DropdownButtonHideUnderline(
+                                          child: DropdownButton<String>(
+                                            value: _selectedCategory,
+                                            isExpanded: true,
+                                            icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+                                            style: const TextStyle(fontSize: 14, color: AppTheme.deepNavy),
+                                            items: _categories.map((category) {
+                                              return DropdownMenuItem(
+                                                value: category,
+                                                child: Text(category),
+                                              );
+                                            }).toList(),
+                                            onChanged: (value) {
+                                              setState(() {
+                                                _selectedCategory = value ?? 'All';
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 16),
+                                    // Gender Filter
+                                    Expanded(
+                                      flex: 2,
+                                      child: Container(
+                                        height: 40,
+                                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                                        decoration: BoxDecoration(
+                                          color: AppTheme.pureWhite,
+                                          borderRadius: BorderRadius.circular(8),
+                                          border: Border.all(color: AppTheme.mediumGray.withOpacity(0.3)),
+                                        ),
+                                        child: DropdownButtonHideUnderline(
+                                          child: DropdownButton<String>(
+                                            value: _selectedGender,
+                                            isExpanded: true,
+                                            icon: const Icon(Icons.keyboard_arrow_down, size: 20),
+                                            style: const TextStyle(fontSize: 14, color: AppTheme.deepNavy),
+                                            items: _genders.map((gender) {
+                                              return DropdownMenuItem(
+                                                value: gender,
+                                                child: Text(gender == 'All' ? 'All Genders' : gender),
+                                              );
+                                            }).toList(),
+                                            onChanged: (value) {
+                                              setState(() {
+                                                _selectedGender = value ?? 'All';
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                               // Table Header
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                                 color: AppTheme.softBlue,
                                 child: const Row(
                                   children: [
+                                    Expanded(
+                                      flex: 2,
+                                      child: Text(
+                                        'Invoice ID',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                          color: AppTheme.deepNavy,
+                                        ),
+                                      ),
+                                    ),
                                     Expanded(
                                       flex: 2,
                                       child: Text(
@@ -876,9 +1013,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                       ),
                                     ),
                                     Expanded(
-                                      flex: 4,
+                                      flex: 3,
                                       child: Text(
                                         'Description',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                          color: AppTheme.deepNavy,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      flex: 1,
+                                      child: Text(
+                                        'Gender',
                                         style: TextStyle(
                                           fontWeight: FontWeight.w600,
                                           fontSize: 13,
@@ -897,14 +1045,47 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                         ),
                                       ),
                                     ),
+                                    Expanded(
+                                      flex: 1,
+                                      child: Text(
+                                        'Actions',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13,
+                                          color: AppTheme.deepNavy,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                               // Table Rows
-                              ...List.generate(_filteredCodes.length, (index) {
-                                final code = _filteredCodes[index];
-                                return _buildCodeRow(code, index);
-                              }),
+                              if (_isLoadingInvoices)
+                                const Padding(
+                                  padding: EdgeInsets.all(40),
+                                  child: Center(child: CircularProgressIndicator()),
+                                )
+                              else if (_invoices.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.all(40),
+                                  child: Center(
+                                    child: Column(
+                                      children: [
+                                        Icon(Icons.inbox, size: 48, color: AppTheme.mediumGray),
+                                        SizedBox(height: 16),
+                                        Text(
+                                          'No invoices found',
+                                          style: TextStyle(color: AppTheme.mediumGray),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                )
+                              else
+                                ...List.generate(_getFilteredInvoices().length.clamp(0, 50), (index) {
+                                  final invoice = _getFilteredInvoices()[index];
+                                  return _buildInvoiceRow(invoice, index);
+                                }),
                               // Pagination Info
                               Padding(
                                 padding: const EdgeInsets.all(16),
@@ -912,7 +1093,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
                                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     Text(
-                                      'Showing ${_filteredCodes.length} of ${_serviceCodes.length} codes',
+                                      'Showing ${_getFilteredInvoices().length.clamp(0, 50)} of ${_getFilteredInvoices().length} invoices',
                                       style: TextStyle(
                                         fontSize: 13,
                                         color: AppTheme.mediumGray.withOpacity(0.8),
@@ -1137,6 +1318,192 @@ class _AdminDashboardState extends State<AdminDashboard> {
         ],
       ),
     );
+  }
+
+  Widget _buildInvoiceRow(Map<String, dynamic> invoice, int index) {
+    final status = invoice['status'] ?? 'Pending';
+    final statusColor = _getStatusColor(status);
+    
+    // Extract service code, category, and description from line_items
+    String serviceCode = 'N/A';
+    String category = 'N/A';
+    String description = 'N/A';
+    final lineItems = invoice['line_items'] as List<dynamic>?;
+    if (lineItems != null && lineItems.isNotEmpty) {
+      final firstItem = lineItems.first as Map<String, dynamic>;
+      serviceCode = firstItem['suggested_code'] ?? 'N/A';
+      description = firstItem['description'] ?? 'N/A';
+      
+      // Use detected_category first, then fall back to retrieved_codes
+      final detectedCategory = firstItem['detected_category'] as String?;
+      if (detectedCategory != null && detectedCategory.isNotEmpty) {
+        category = detectedCategory;
+      } else {
+        final retrievedCodes = firstItem['retrieved_codes'] as List<dynamic>?;
+        if (retrievedCodes != null && retrievedCodes.isNotEmpty) {
+          final firstCode = retrievedCodes.first as Map<String, dynamic>;
+          category = firstCode['category'] ?? 'N/A';
+        }
+      }
+    }
+    
+    // Get gender from invoice
+    final gender = invoice['gender'] as String? ?? 'Unknown';
+    final genderColor = gender == 'Male' ? AppTheme.softBlue : (gender == 'Female' ? Colors.pink.shade200 : AppTheme.mediumGray);
+    
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: BoxDecoration(
+        color: index % 2 == 0 ? AppTheme.pureWhite : AppTheme.lightGray,
+        border: Border(
+          bottom: BorderSide(color: AppTheme.mediumGray.withOpacity(0.1)),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              invoice['invoice_id'] ?? 'N/A',
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w600,
+                color: AppTheme.deepNavy,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Text(
+              serviceCode,
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w500,
+                color: AppTheme.deepNavy,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.softBlue.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                category,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: AppTheme.deepNavy,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 3,
+            child: Text(
+              description,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppTheme.darkGray,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: genderColor.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    gender == 'Male' ? Icons.male : (gender == 'Female' ? Icons.female : Icons.help_outline),
+                    size: 14,
+                    color: gender == 'Male' ? Colors.blue : (gender == 'Female' ? Colors.pink : AppTheme.mediumGray),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    gender,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: gender == 'Male' ? Colors.blue : (gender == 'Female' ? Colors.pink.shade700 : AppTheme.mediumGray),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: statusColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    status == 'Approved' ? Icons.check_circle : Icons.hourglass_empty,
+                    size: 12,
+                    color: statusColor,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    status,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: statusColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.visibility, size: 18),
+                  onPressed: () {
+                    // View invoice details
+                  },
+                  color: AppTheme.deepNavy,
+                  tooltip: 'View Details',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'Approved':
+        return AppTheme.successGreen;
+      case 'Pending':
+        return AppTheme.warningAmber;
+      case 'Rejected':
+        return AppTheme.errorRed;
+      default:
+        return AppTheme.mediumGray;
+    }
   }
 
   Color _getCategoryColor(String category) {

@@ -23,6 +23,7 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
   @override
   void initState() {
     super.initState();
+    // Set supplier role for API calls (must match backend role name)
     _apiService.setUserRole('Supplier');
     _loadInvoices();
   }
@@ -91,11 +92,18 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
       dynamic fileData;
       String? fileName;
 
-      if (_selectedFile!.path != null) {
-        fileData = File(_selectedFile!.path!);
-      } else {
+      // For web, path is always null and we must use bytes
+      // For mobile/desktop, path is available
+      if (_selectedFile!.bytes != null) {
+        // Web: Use file bytes directly
         fileData = _selectedFile!.bytes;
         fileName = _selectedFile!.name;
+      } else if (_selectedFile!.path != null) {
+        // Mobile/Desktop: Use file path
+        fileData = File(_selectedFile!.path!);
+        fileName = _selectedFile!.name;
+      } else {
+        throw Exception('Unable to get file data: both path and bytes are null');
       }
 
       for (int i = 0; i <= 10; i++) {

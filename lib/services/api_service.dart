@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 
 class ApiService {
   final String baseUrl = 'http://localhost:8001';
@@ -23,15 +24,16 @@ class ApiService {
     if (fileData is File) {
       // Mobile/Desktop: Use file path
       request.files.add(await http.MultipartFile.fromPath('file', fileData.path));
-    } else if (fileData is List<int>) {
-      // Web: Use file bytes
+    } else if (fileData is List<int> || fileData is Uint8List) {
+      // Web: Use file bytes (Uint8List or List<int>)
+      final bytes = fileData is Uint8List ? fileData : Uint8List.fromList(fileData as List<int>);
       request.files.add(http.MultipartFile.fromBytes(
         'file',
-        fileData,
+        bytes,
         filename: fileName ?? 'invoice.pdf',
       ));
     } else {
-      throw Exception('Invalid file data type');
+      throw Exception('Invalid file data type: ${fileData.runtimeType}');
     }
     
     var streamedResponse = await request.send();
@@ -178,5 +180,52 @@ class ApiService {
     }
   }
 
-  // Add other API calls
+  // Audit logs and monitoring APIs
+  Future<List<dynamic>> getAuditLogs({int limit = 100}) async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/audit-logs?limit=$limit'),
+      headers: {'x-role': _currentUserRole},
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load audit logs');
+    }
+  }
+
+  Future<Map<String, dynamic>> getAuditStats() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/audit-logs/stats'),
+      headers: {'x-role': _currentUserRole},
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load audit stats');
+    }
+  }
+
+  Future<Map<String, dynamic>> getRagStats() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/rag/stats'),
+      headers: {'x-role': _currentUserRole},
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load RAG stats');
+    }
+  }
+
+  Future<Map<String, dynamic>> getServiceCodeStats() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/service-codes/stats'),
+      headers: {'x-role': _currentUserRole},
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load service code stats');
+    }
+  }
 }
