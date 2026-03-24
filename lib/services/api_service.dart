@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 
 class ApiService {
-  final String baseUrl = 'http://localhost:8001';
+  final String baseUrl = 'https://invoice-mapper-backend-1.onrender.com';
   
   // Current user role - can be set from the UI
   String _currentUserRole = 'Supplier'; // Default role
