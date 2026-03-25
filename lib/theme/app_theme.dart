@@ -332,14 +332,15 @@ class AppTheme {
   static Color getStatusColor(String status) {
     switch (status.toLowerCase()) {
       case 'pending':
-      case 'pending':
       case 'pending supplier confirmation':
       case 'pending admin approval':
         return warningAmber;
       case 'approved':
+      case 'finance approved':
         return successGreen;
       case 'rejected':
       case 'rejected by supplier':
+      case 'finance rejected':
         return errorRed;
       case 'action required':
         return errorRed;

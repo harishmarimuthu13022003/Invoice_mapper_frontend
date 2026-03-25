@@ -46,18 +46,22 @@ class _FinanceDashboardState extends State<FinanceDashboard> {
         final status = inv['status'] ?? '';
         
         if (_selectedNavIndex == 0) {
-          if (status == 'Pending Finance Approval') {
+          // Pending tab - show invoices pending finance approval
+          if (status.toLowerCase().contains('pending')) {
             filteredInvoices.add(_formatInvoice(inv));
           }
         } else if (_selectedNavIndex == 1) {
-          if (status == 'Pending Finance Approval') {
+          // Review tab - show invoices pending finance approval
+          if (status.toLowerCase().contains('pending')) {
             filteredInvoices.add(_formatInvoice(inv));
           }
         } else if (_selectedNavIndex == 2) {
-          if (status == 'Approved') {
+          // Approved tab
+          if (status.toLowerCase() == 'approved') {
             filteredInvoices.add(_formatInvoice(inv));
           }
         } else if (_selectedNavIndex == 3) {
+          // All tab - show all
           filteredInvoices.add(_formatInvoice(inv));
         }
       }
@@ -99,8 +103,9 @@ class _FinanceDashboardState extends State<FinanceDashboard> {
         final lineItems = invoice['line_items'] as List<dynamic>?;
         if (lineItems != null) {
           for (final item in lineItems) {
-            final suggestedCode = (item as Map<String, dynamic>)['suggested_code'] as String? ?? '';
-            if (suggestedCode.toLowerCase().contains(searchQuery)) {
+            final itemMap = item as Map<String, dynamic>;
+            final suggestedCode = itemMap['suggested_code'] as String? ?? '';
+            if (suggestedCode.isNotEmpty && suggestedCode.toLowerCase().contains(searchQuery)) {
               found = true;
               break;
             }
@@ -721,5 +726,11 @@ class _FinanceDashboardState extends State<FinanceDashboard> {
         ],
       ),
     );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 }

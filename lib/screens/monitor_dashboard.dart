@@ -39,11 +39,14 @@ class _MonitorDashboardState extends State<MonitorDashboard> with SingleTickerPr
 
   List<Map<String, dynamic>> get _filteredLogs {
     return _auditLogs.where((log) {
-      final matchesLevel = _selectedLogLevel == 'All' || log['level'] == _selectedLogLevel;
+      final matchesLevel = _selectedLogLevel == 'All' || (log['level'] ?? '').toString() == _selectedLogLevel;
+      final logAction = (log['action'] ?? '').toString();
+      final logInvoiceId = (log['invoice_id'] ?? '').toString();
+      final logDetails = (log['details'] ?? '').toString();
       final matchesSearch = _searchQuery.isEmpty ||
-          log['action'].toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          (log['invoice_id'] != null && log['invoice_id'].toString().toLowerCase().contains(_searchQuery.toLowerCase())) ||
-          log['details'].toLowerCase().contains(_searchQuery.toLowerCase());
+          logAction.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          logInvoiceId.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          logDetails.toLowerCase().contains(_searchQuery.toLowerCase());
       return matchesLevel && matchesSearch;
     }).toList();
   }
@@ -155,14 +158,14 @@ class _MonitorDashboardState extends State<MonitorDashboard> with SingleTickerPr
   }
 
   Color _getStatusColor(String status) {
-    switch (status) {
-      case 'Success':
+    switch (status.toLowerCase()) {
+      case 'success':
         return AppTheme.successGreen;
-      case 'Flagged':
+      case 'flagged':
         return AppTheme.warningAmber;
-      case 'Manual Override':
+      case 'manual override':
         return AppTheme.deepNavy;
-      case 'Failed':
+      case 'failed':
         return AppTheme.errorRed;
       default:
         return AppTheme.mediumGray;

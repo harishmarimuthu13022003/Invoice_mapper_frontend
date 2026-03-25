@@ -4,7 +4,9 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 
 class ApiService {
-  final String baseUrl = 'https://invoice-mapper-backend-1.onrender.com';
+  // Updated to use the correct backend URL
+  // Change this to your deployed backend URL when deploying to production
+  final String baseUrl = 'https://invoice-mapper-backend-3.onrender.com';
   
   // Current user role - can be set from the UI
   String _currentUserRole = 'Supplier'; // Default role

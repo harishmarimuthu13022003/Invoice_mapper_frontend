@@ -112,8 +112,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
         final lineItems = invoice['line_items'] as List<dynamic>?;
         if (lineItems != null) {
           for (final item in lineItems) {
-            final suggestedCode = (item as Map<String, dynamic>)['suggested_code'] as String? ?? '';
-            if (suggestedCode.toLowerCase().contains(searchQuery)) {
+            final itemMap = item as Map<String, dynamic>;
+            final suggestedCode = itemMap['suggested_code'] as String? ?? '';
+            if (suggestedCode.isNotEmpty && suggestedCode.toLowerCase().contains(searchQuery)) {
               found = true;
               break;
             }
@@ -297,10 +298,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
 
   List<Map<String, dynamic>> get _filteredCodes {
     return _serviceCodes.where((code) {
-      final matchesSearch = _searchController.text.isEmpty ||
-          code['description'].toLowerCase().contains(_searchController.text.toLowerCase()) ||
-          code['code'].toLowerCase().contains(_searchController.text.toLowerCase());
-      final matchesCategory = _selectedCategory == 'All' || code['category'] == _selectedCategory;
+      final codeDesc = (code['description'] ?? '').toString();
+      final codeVal = (code['code'] ?? '').toString();
+      final searchText = _searchController.text;
+      final matchesSearch = searchText.isEmpty ||
+          codeDesc.toLowerCase().contains(searchText.toLowerCase()) ||
+          codeVal.toLowerCase().contains(searchText.toLowerCase());
+      final codeCategory = (code['category'] ?? '').toString();
+      final matchesCategory = _selectedCategory == 'All' || codeCategory == _selectedCategory;
       return matchesSearch && matchesCategory;
     }).toList();
   }
@@ -1494,12 +1499,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
   }
 
   Color _getStatusColor(String status) {
-    switch (status) {
-      case 'Approved':
+    switch (status.toLowerCase()) {
+      case 'approved':
         return AppTheme.successGreen;
-      case 'Pending':
+      case 'pending':
         return AppTheme.warningAmber;
-      case 'Rejected':
+      case 'rejected':
         return AppTheme.errorRed;
       default:
         return AppTheme.mediumGray;
